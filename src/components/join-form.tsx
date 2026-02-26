@@ -20,7 +20,6 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "join-form-data";
-
 const formSchema = z
   .object({
     firstName: z.string().min(1, "First name is required."),
@@ -52,6 +51,11 @@ const formSchema = z
 
 type FormValues = z.infer<typeof formSchema>;
 const TOTAL_STEPS = 3;
+const stepFields: (keyof FormValues)[][] = [
+  ["firstName", "lastName", "username"],
+  ["email", "phone", "password", "confirmPassword"],
+  ["dateOfBirth", "profileImage"],
+];
 
 export function JoinForm() {
   const [step, setStep] = useState(0);
@@ -93,6 +97,7 @@ export function JoinForm() {
     } catch {
     }
   }, [form]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const subscription = form.watch((value) => {
@@ -108,21 +113,25 @@ export function JoinForm() {
     return () => subscription.unsubscribe();
   }, [form]);
 
-  function nextStep() {
-    const stepFields: (keyof FormValues)[][] = [
-      ["firstName", "lastName", "username"],
-      ["email", "phone", "password", "confirmPassword"],
-      ["dateOfBirth", "profileImage"],
-    ];
-    form.trigger(stepFields[step] as any).then((valid) => {
-      if (!valid) return;
-      if (step < TOTAL_STEPS - 1) setStep((prev) => prev + 1);
-    });
+  async function nextStep() {
+    const fields = stepFields[step];
+    const valid = await form.trigger(fields as any);
+    if (!valid) return;
+    if (step < TOTAL_STEPS - 1) {
+      setStep((prev) => prev + 1);
+    }
   }
+
   function prevStep() {
-    if (step > 0) setStep((prev) => prev - 1);
+    if (step > 0) {
+      setStep((prev) => prev - 1);
+    }
   }
-  function onSubmit(values: FormValues) {
+  async function handleFinalSubmit() {
+    const valid = await form.trigger(stepFields[2] as any);
+    if (!valid) return;
+    const values = form.getValues() as FormValues;
+
     console.log("Form submitted:", values);
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -133,6 +142,7 @@ export function JoinForm() {
     });
     setSubmitted(true);
   }
+
   const renderStepFields = () => {
     if (step === 0)
       return (
@@ -264,6 +274,7 @@ export function JoinForm() {
           />
         </div>
       );
+    
     return (
       <div className="space-y-4">
         <FormField
@@ -406,7 +417,7 @@ export function JoinForm() {
       <Card className="w-[480px] h-[655px] bg-white rounded-[8px] border border-[#E5E7EB] shadow-sm p-8 overflow-hidden">
         <Form {...form}>
           <form
-            onSubmit={form.handleSubmit(onSubmit)}
+            onSubmit={(e) => e.preventDefault()}
             className="h-full flex flex-col justify-between"
           >
             <div className="flex flex-col gap-6">
@@ -462,7 +473,8 @@ export function JoinForm() {
                 </Button>
                 {step === TOTAL_STEPS - 1 ? (
                   <Button
-                    type="submit"
+                    type="button"
+                    onClick={handleFinalSubmit}
                     className="h-[48px] px-6 rounded-[6px] bg-black text-white hover:bg-black/90 flex-1 ml-4"
                   >
                     Submit 3/3  ›
